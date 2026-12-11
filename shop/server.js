@@ -137,6 +137,55 @@ function cleanProduct(input, existing = {}) {
   };
 }
 
+// ---------- Moyasar (Apple Pay / STC Pay) ----------
+const MOYASAR_KEY = process.env.MOYASAR_SECRET_KEY || '';
+const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const ONLINE_METHODS = ['apple_pay', 'stc_pay'];
+
+async function moyasar(method, apiPath, body) {
+  const r = await fetch('https://api.moyasar.com/v1' + apiPath, {
+    method,
+    headers: {
+      Authorization: 'Basic ' + Buffer.from(MOYASAR_KEY + ':').toString('base64'),
+      'Content-Type': 'application/json',
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Moyasar ${r.status}: ${data.message || ''}`);
+  return data;
+}
+
+async function createMoyasarInvoice({ id, number, total }) {
+  try {
+    return await moyasar('POST', '/invoices', {
+      amount: Math.round(total * 100), // بالهللة
+      currency: 'SAR',
+      description: `طلب ${number}`,
+      callback_url: `${PUBLIC_URL}/api/payments/moyasar/return?order=${id}`,
+      success_url: `${PUBLIC_URL}/api/payments/moyasar/return?order=${id}`,
+      back_url: `${PUBLIC_URL}/?payment=cancelled`,
+    });
+  } catch (err) {
+    console.error(err);
+    throw new HttpError(502, 'تعذّر بدء الدفع الإلكتروني، حاول مرة أخرى أو اختر التحويل البنكي');
+  }
+}
+
+// يُستدعى عند عودة العميل من Moyasar؛ نتحقق من الحالة مباشرة من Moyasar
+async function confirmMoyasarPayment(order) {
+  const inv = await moyasar('GET', '/invoices/' + order.paymentInvoiceId);
+  if (inv.status === 'paid' && inv.amount === Math.round(order.total * 100)) {
+    if (order.paymentStatus !== 'paid') {
+      order.paymentStatus = 'paid';
+      order.updatedAt = new Date().toISOString();
+      saveDb();
+    }
+    return true;
+  }
+  return false;
+}
+
 function paymentInfo() {
   return {
     methods: [
@@ -218,6 +267,14 @@ async function handleApi(req, res, url) {
       total += prod.price * qty;
     }
 
+    const orderId = newId();
+    const orderNumber = 'O' + String(db.orders.length + 1).padStart(5, '0');
+    // ننشئ فاتورة الدفع قبل خصم المخزون، فإن فشلت لا يتغير شيء
+    let invoice = null;
+    if (ONLINE_METHODS.includes(paymentMethod) && MOYASAR_KEY) {
+      invoice = await createMoyasarInvoice({ id: orderId, number: orderNumber, total });
+    }
+
     // خصم المخزون بعد التحقق من كل السطور
     for (const l of lines) {
       const prod = db.products.find((x) => x.id === l.id);
@@ -225,9 +282,10 @@ async function handleApi(req, res, url) {
     }
 
     const order = {
-      id: newId(),
-      number: 'O' + String(db.orders.length + 1).padStart(5, '0'),
+      id: orderId,
+      number: orderNumber,
       customer,
+      paymentInvoiceId: invoice ? invoice.id : null,
       items: lines,
       total,
       paymentMethod,
@@ -242,7 +300,22 @@ async function handleApi(req, res, url) {
       bank: paymentMethod === 'bank_transfer'
         ? { ...BANK, reference: order.number }
         : null,
+      paymentUrl: invoice ? invoice.url : null,
     });
+  }
+
+  // --- عودة العميل من Moyasar ---
+  if (p === '/api/payments/moyasar/return') {
+    const order = db.orders.find((x) => x.id === url.searchParams.get('order'));
+    if (!order || !order.paymentInvoiceId) throw new HttpError(404, 'الطلب غير موجود');
+    let paid = false;
+    try {
+      paid = await confirmMoyasarPayment(order);
+    } catch (err) {
+      console.error(err);
+    }
+    res.writeHead(302, { Location: paid ? `/?paid=${order.number}` : `/?payment=failed` });
+    return res.end();
   }
 
   // --- الأدمن ---

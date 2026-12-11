@@ -211,13 +211,14 @@ async function submitOrder() {
   const paymentMethod = document.querySelector('input[name=pay]:checked')?.value;
   btn.disabled = true;
   try {
-    const { order, bank } = await api('/api/orders', {
+    const { order, bank, paymentUrl } = await api('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ customer, items: cart, paymentMethod }),
     });
     cart = [];
     saveCart();
+    if (paymentUrl) { window.location.href = paymentUrl; return; }
     const payText = bank
       ? `<div style="text-align:right;background:#f5ede4;border-radius:12px;padding:12px;margin:12px 0;line-height:1.9">
            <div>حوّل المبلغ إلى الحساب التالي:</div>
@@ -280,6 +281,11 @@ document.addEventListener('click', (e) => {
 });
 
 renderCount();
+const qs = new URLSearchParams(location.search);
+if (qs.get('paid')) alert('تم استلام الدفع للطلب ' + qs.get('paid') + ' بنجاح. شكراً لك!');
+if (qs.get('payment') === 'failed') alert('لم يكتمل الدفع الإلكتروني. يمكنك المحاولة مرة أخرى.');
+if (qs.get('payment') === 'cancelled') alert('تم إلغاء الدفع.');
+if (qs.get('paid') || qs.get('payment')) history.replaceState(null, '', '/');
 loadProducts().catch((e) => console.error(e));
 </script>
 </body>
