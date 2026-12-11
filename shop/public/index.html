@@ -44,6 +44,8 @@ input.f,textarea.f{width:100%;padding:10px;border:1px solid var(--line);border-r
 .close{float:left;background:none;border:0;font-size:22px;cursor:pointer;color:var(--muted)}
 .ok{text-align:center;padding:30px 10px}
 .ok b{font-size:22px;color:var(--main)}
+.pay{display:flex;gap:8px;flex-wrap:wrap}
+.opt{display:flex;align-items:center;gap:6px;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;color:var(--text);cursor:pointer}
 </style>
 </head>
 <body>
@@ -78,6 +80,7 @@ let CURRENCY = 'ريال';
 let products = [];
 let category = '';
 let cart = JSON.parse(localStorage.getItem('cart') || '[]'); // [{id, qty}]
+let PAYMENT = { methods: [] };
 
 const saveCart = () => { localStorage.setItem('cart', JSON.stringify(cart)); renderCount(); };
 const renderCount = () => { $('#cartCount').textContent = cart.reduce((n, i) => n + i.qty, 0); };
@@ -157,8 +160,9 @@ async function openCart() {
     return;
   }
   // نجلب أحدث الأسعار من السيرفر
-  const { products: all } = await api('/api/products');
+  const { products: all, payment } = await api('/api/products');
   const byId = Object.fromEntries(all.map((p) => [p.id, p]));
+  PAYMENT = payment;
   cart = cart.filter((i) => byId[i.id]); // نحذف المنتجات التي لم تعد متاحة
   saveCart();
   const total = cart.reduce((s, i) => s + byId[i.id].price * i.qty, 0);
@@ -185,6 +189,11 @@ async function openCart() {
       <label>رقم الجوال</label><input class="f" id="cPhone" type="tel" autocomplete="tel">
       <label>العنوان</label><textarea class="f" id="cAddr" rows="2"></textarea>
       <label>ملاحظات (اختياري)</label><textarea class="f" id="cNotes" rows="2"></textarea>
+      <label>طريقة الدفع</label>
+      <div class="pay">
+        ${PAYMENT.methods.map((m, i) => `
+          <label class="opt"><input type="radio" name="pay" value="${esc(m.id)}" ${i === 0 ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}
+      </div>
       <div class="err" id="cErr"></div>
       <button class="btn" id="submitBtn" style="width:100%;margin-top:8px">تأكيد الطلب</button>
     </div>`;
@@ -199,20 +208,32 @@ async function submitOrder() {
     address: $('#cAddr').value, notes: $('#cNotes').value,
   };
   const btn = $('#submitBtn');
+  const paymentMethod = document.querySelector('input[name=pay]:checked')?.value;
   btn.disabled = true;
   try {
-    const { order } = await api('/api/orders', {
+    const { order, bank } = await api('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customer, items: cart }),
+      body: JSON.stringify({ customer, items: cart, paymentMethod }),
     });
     cart = [];
     saveCart();
+    const payText = bank
+      ? `<div style="text-align:right;background:#f5ede4;border-radius:12px;padding:12px;margin:12px 0;line-height:1.9">
+           <div>حوّل المبلغ إلى الحساب التالي:</div>
+           <div>البنك: ${esc(bank.name)}</div>
+           <div>اسم الحساب: ${esc(bank.accountName)}</div>
+           <div>الآيبان: <b dir="ltr">${esc(bank.iban)}</b></div>
+           <div>المرجع (اكتبه في التحويل): <b>${esc(bank.reference)}</b></div>
+         </div>
+         <p style="color:var(--muted);font-size:14px">سيتم تأكيد طلبك بعد استلام التحويل.</p>`
+      : `<p style="color:var(--muted);font-size:14px">سيتواصل معك فريقنا لإتمام الدفع عبر ${paymentMethod === 'stc_pay' ? 'STC Pay' : 'Apple Pay'}.</p>`;
     $('#cartSheet').innerHTML = `
       <div class="ok">
         <p>تم استلام طلبك بنجاح</p>
         <b>رقم الطلب: ${esc(order.number)}</b>
         <p>الإجمالي: ${money(order.total)}</p>
+        ${payText}
         <button class="btn" data-close="cartOv">متابعة التسوق</button>
       </div>`;
     loadProducts();

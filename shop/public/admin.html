@@ -117,7 +117,7 @@ th{color:var(--muted);font-weight:600}
     <div class="card scroll">
       <h2>الطلبات</h2>
       <table>
-        <thead><tr><th>رقم</th><th>التاريخ</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+        <thead><tr><th>رقم</th><th>التاريخ</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>الدفع</th><th>حالة الطلب</th></tr></thead>
         <tbody id="orderRows"></tbody>
       </table>
     </div>
@@ -131,6 +131,7 @@ let TOKEN = sessionStorage.getItem('adminToken') || '';
 let CURRENCY = 'ريال';
 let PRODUCTS = [];
 let pendingImage = null; // data URL للصورة الجديدة
+const PAY_LABEL = { bank_transfer: 'تحويل بنكي', apple_pay: 'Apple Pay', stc_pay: 'STC Pay' };
 const STATUS = { new: 'جديد', preparing: 'قيد التجهيز', shipped: 'تم الشحن', done: 'مكتمل', cancelled: 'ملغي' };
 
 async function api(path, opts = {}) {
@@ -301,12 +302,28 @@ async function loadOrders() {
       <td class="items">${o.items.map((i) => `${esc(i.name)} × ${i.qty}`).join('<br>')}</td>
       <td>${Number(o.total).toLocaleString('ar-SA')} ${esc(CURRENCY)}</td>
       <td>
+        <div>${PAY_LABEL[o.paymentMethod] || '—'}</div>
+        <span class="pill ${o.paymentStatus === 'paid' ? '' : 'off'}">${o.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</span>
+        <button class="btn ghost sm" data-paid="${esc(o.id)}" data-val="${o.paymentStatus === 'paid' ? 'unpaid' : 'paid'}">
+          ${o.paymentStatus === 'paid' ? 'إلغاء التأكيد' : 'تأكيد الدفع'}
+        </button>
+      </td>
+      <td>
         <select class="f" data-status="${esc(o.id)}">
           ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${v}</option>`).join('')}
         </select>
       </td>
-    </tr>`).join('') || `<tr><td colspan="6" style="text-align:center;color:#7a6a6d">لا توجد طلبات بعد</td></tr>`;
+    </tr>`).join('') || `<tr><td colspan="7" style="text-align:center;color:#7a6a6d">لا توجد طلبات بعد</td></tr>`;
 }
+
+$('#orderRows').addEventListener('click', async (e) => {
+  const id = e.target.dataset.paid;
+  if (!id) return;
+  try {
+    await api('/api/admin/orders/' + id, { method: 'PATCH', body: JSON.stringify({ paymentStatus: e.target.dataset.val }) });
+    loadOrders();
+  } catch (err) { alert(err.message); }
+});
 
 $('#orderRows').addEventListener('change', async (e) => {
   const id = e.target.dataset.status;

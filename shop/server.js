@@ -18,6 +18,13 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const MAX_BODY = 6 * 1024 * 1024; // 6MB (تكفي لصورة مرفوعة بعد الترميز)
 const CURRENCY = process.env.CURRENCY || 'ريال';
+// بيانات الحساب البنكي للتحويل (تُعرض للعميل بعد الطلب)
+const BANK = {
+  name: process.env.BANK_NAME || '',
+  accountName: process.env.BANK_ACCOUNT_NAME || '',
+  iban: process.env.IBAN || '',
+};
+const PAYMENT_METHODS = ['bank_transfer', 'apple_pay', 'stc_pay'];
 
 let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 if (!ADMIN_PASSWORD) {
@@ -130,6 +137,16 @@ function cleanProduct(input, existing = {}) {
   };
 }
 
+function paymentInfo() {
+  return {
+    methods: [
+      ...(BANK.iban ? [{ id: 'bank_transfer', label: 'تحويل بنكي' }] : []),
+      { id: 'apple_pay', label: 'Apple Pay' },
+      { id: 'stc_pay', label: 'STC Pay' },
+    ],
+  };
+}
+
 function publicProduct(p) {
   return {
     id: p.id,
@@ -158,7 +175,7 @@ async function handleApi(req, res, url) {
       .filter((x) => !q || x.name.toLowerCase().includes(q) || x.description.toLowerCase().includes(q))
       .map(publicProduct);
     const categories = [...new Set(db.products.filter((x) => x.active && x.category).map((x) => x.category))];
-    return send(res, 200, { products: list, categories, currency: CURRENCY });
+    return send(res, 200, { products: list, categories, currency: CURRENCY, payment: paymentInfo() });
   }
 
   if (m === 'GET' && p.startsWith('/api/products/')) {
@@ -182,6 +199,9 @@ async function handleApi(req, res, url) {
     if (!Array.isArray(body.items) || !body.items.length) {
       throw new HttpError(400, 'السلة فارغة');
     }
+    const paymentMethod = body.paymentMethod;
+    if (!PAYMENT_METHODS.includes(paymentMethod)) throw new HttpError(400, 'اختر طريقة الدفع');
+    if (paymentMethod === 'bank_transfer' && !BANK.iban) throw new HttpError(400, 'التحويل البنكي غير مفعّل');
 
     // نحسب السعر من السيرفر دائماً ولا نثق بسعر من المتصفح
     const lines = [];
@@ -210,12 +230,19 @@ async function handleApi(req, res, url) {
       customer,
       items: lines,
       total,
+      paymentMethod,
+      paymentStatus: 'unpaid', // unpaid | paid (يؤكدها الأدمن بعد استلام المبلغ)
       status: 'new', // new | preparing | shipped | done | cancelled
       createdAt: new Date().toISOString(),
     };
     db.orders.push(order);
     saveDb();
-    return send(res, 201, { order: { number: order.number, total, currency: CURRENCY } });
+    return send(res, 201, {
+      order: { number: order.number, total, currency: CURRENCY, paymentMethod },
+      bank: paymentMethod === 'bank_transfer'
+        ? { ...BANK, reference: order.number }
+        : null,
+    });
   }
 
   // --- الأدمن ---
@@ -286,6 +313,12 @@ async function handleApi(req, res, url) {
     const order = db.orders.find((x) => x.id === id);
     if (!order) throw new HttpError(404, 'الطلب غير موجود');
     const body = await readJson(req);
+    if (body.paymentStatus !== undefined) {
+      if (!['unpaid', 'paid'].includes(body.paymentStatus)) throw new HttpError(400, 'حالة دفع غير صحيحة');
+      order.paymentStatus = body.paymentStatus;
+      order.updatedAt = new Date().toISOString();
+      saveDb();
+    }
     const allowed = ['new', 'preparing', 'shipped', 'done', 'cancelled'];
     if (body.status !== undefined) {
       if (!allowed.includes(body.status)) throw new HttpError(400, 'حالة غير صحيحة');
