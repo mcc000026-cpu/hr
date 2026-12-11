@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المتجر</title>
+<style>
+:root{--main:#6e263a;--bg:#faf6f0;--card:#fff;--text:#2a1012;--muted:#7a6a6d;--line:#eadfd6}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:10;background:var(--main);color:#fff1e2;padding:12px 16px;display:flex;align-items:center;gap:12px}
+header h1{font-size:19px;margin:0;flex:1}
+#cartBtn{background:#fff1e2;color:var(--main);border:0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}
+.bar{display:flex;gap:10px;padding:14px 16px;flex-wrap:wrap;align-items:center}
+.bar input{flex:1;min-width:180px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer;white-space:nowrap;font:inherit}
+.chip.on{background:var(--main);color:#fff;border-color:var(--main)}
+main{padding:0 16px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+.card .img{aspect-ratio:1/1;background:#f1e8df;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.card img{width:100%;height:100%;object-fit:cover}
+.card .body{padding:10px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card .name{font-weight:700;font-size:15px}
+.price{color:var(--main);font-weight:700}
+.out{color:#b00020;font-size:13px}
+.btn{background:var(--main);color:#fff;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--main);border:1px solid var(--main)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.empty{text-align:center;color:var(--muted);padding:60px 10px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;align-items:flex-end;justify-content:center}
+.overlay.show{display:flex}
+.sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px}
+.sheet h2{margin:0 0 12px;font-size:18px}
+.prod-img{width:100%;max-height:300px;object-fit:contain;background:#f1e8df;border-radius:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:16px}
+label{display:block;font-size:14px;margin:10px 0 4px;color:var(--muted)}
+input.f,textarea.f{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.total{display:flex;justify-content:space-between;font-weight:700;font-size:17px;margin:14px 0}
+.err{color:#b00020;font-size:14px;margin-top:8px;min-height:18px}
+.close{float:left;background:none;border:0;font-size:22px;cursor:pointer;color:var(--muted)}
+.ok{text-align:center;padding:30px 10px}
+.ok b{font-size:22px;color:var(--main)}
+</style>
+</head>
+<body>
+<header>
+  <h1>المتجر</h1>
+  <button id="cartBtn">السلة (<span id="cartCount">0</span>)</button>
+</header>
+
+<div class="bar">
+  <input id="q" type="search" placeholder="ابحث عن منتج...">
+</div>
+<div class="chips" id="chips"></div>
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" style="display:none">لا توجد منتجات مطابقة</div>
+</main>
+
+<!-- تفاصيل المنتج -->
+<div class="overlay" id="prodOv">
+  <div class="sheet" id="prodSheet"></div>
+</div>
+
+<!-- السلة والدفع -->
+<div class="overlay" id="cartOv">
+  <div class="sheet" id="cartSheet"></div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let CURRENCY = 'ريال';
+let products = [];
+let category = '';
+let cart = JSON.parse(localStorage.getItem('cart') || '[]'); // [{id, qty}]
+
+const saveCart = () => { localStorage.setItem('cart', JSON.stringify(cart)); renderCount(); };
+const renderCount = () => { $('#cartCount').textContent = cart.reduce((n, i) => n + i.qty, 0); };
+const money = (n) => Number(n).toLocaleString('ar-SA', { maximumFractionDigits: 2 }) + ' ' + CURRENCY;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'حدث خطأ');
+  return data;
+}
+
+async function loadProducts() {
+  const q = $('#q').value.trim();
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (category) params.set('category', category);
+  const data = await api('/api/products?' + params);
+  CURRENCY = data.currency || CURRENCY;
+  products = data.products;
+  renderChips(data.categories);
+  renderGrid();
+}
+
+function renderChips(cats) {
+  const all = ['', ...cats];
+  $('#chips').innerHTML = all.map((c) =>
+    `<button class="chip ${c === category ? 'on' : ''}" data-c="${esc(c)}">${c ? esc(c) : 'الكل'}</button>`
+  ).join('');
+}
+
+function renderGrid() {
+  $('#empty').style.display = products.length ? 'none' : 'block';
+  $('#grid').innerHTML = products.map((p) => `
+    <div class="card" data-id="${esc(p.id)}">
+      <div class="img">${p.image ? `<img src="${esc(p.image)}" alt="">` : '🛍️'}</div>
+      <div class="body">
+        <div class="name">${esc(p.name)}</div>
+        <div class="price">${money(p.price)}</div>
+        ${p.inStock ? '' : '<div class="out">غير متوفر</div>'}
+      </div>
+    </div>`).join('');
+}
+
+// ---- تفاصيل المنتج ----
+async function openProduct(id) {
+  const { product: p } = await api('/api/products/' + id);
+  const inCart = cart.find((i) => i.id === id);
+  $('#prodSheet').innerHTML = `
+    <button class="close" data-close="prodOv">✕</button>
+    ${p.image ? `<img class="prod-img" src="${esc(p.image)}" alt="">` : ''}
+    <h2 style="margin-top:12px">${esc(p.name)}</h2>
+    <div class="price" style="font-size:18px">${money(p.price)}</div>
+    <p style="color:var(--muted);white-space:pre-wrap">${esc(p.description)}</p>
+    ${p.category ? `<div style="color:var(--muted);font-size:14px">التصنيف: ${esc(p.category)}</div>` : ''}
+    <div style="margin-top:14px">
+      ${p.inStock
+        ? `<button class="btn" id="addBtn" data-id="${esc(p.id)}" style="width:100%">${inCart ? 'إضافة المزيد للسلة' : 'أضف إلى السلة'}</button>`
+        : '<div class="out">هذا المنتج غير متوفر حالياً</div>'}
+    </div>`;
+  $('#prodOv').classList.add('show');
+}
+
+function addToCart(id) {
+  const item = cart.find((i) => i.id === id);
+  if (item) item.qty = Math.min(item.qty + 1, 999);
+  else cart.push({ id, qty: 1 });
+  saveCart();
+  $('#prodOv').classList.remove('show');
+}
+
+// ---- السلة ----
+async function openCart() {
+  if (!cart.length) {
+    $('#cartSheet').innerHTML = `<button class="close" data-close="cartOv">✕</button><h2>السلة</h2><div class="empty">السلة فارغة</div>`;
+    $('#cartOv').classList.add('show');
+    return;
+  }
+  // نجلب أحدث الأسعار من السيرفر
+  const { products: all } = await api('/api/products');
+  const byId = Object.fromEntries(all.map((p) => [p.id, p]));
+  cart = cart.filter((i) => byId[i.id]); // نحذف المنتجات التي لم تعد متاحة
+  saveCart();
+  const total = cart.reduce((s, i) => s + byId[i.id].price * i.qty, 0);
+
+  $('#cartSheet').innerHTML = `
+    <button class="close" data-close="cartOv">✕</button>
+    <h2>السلة</h2>
+    ${cart.map((i) => `
+      <div class="row">
+        <div style="flex:1">
+          <div style="font-weight:700">${esc(byId[i.id].name)}</div>
+          <div class="price">${money(byId[i.id].price)}</div>
+        </div>
+        <div class="qty">
+          <button data-act="dec" data-id="${esc(i.id)}">−</button>
+          <span>${i.qty}</span>
+          <button data-act="inc" data-id="${esc(i.id)}">+</button>
+        </div>
+      </div>`).join('')}
+    <div class="total"><span>المجموع</span><span>${money(total)}</span></div>
+    <button class="btn" id="checkoutBtn" style="width:100%">متابعة الطلب</button>
+    <div id="checkoutForm" style="display:none">
+      <label>الاسم</label><input class="f" id="cName" autocomplete="name">
+      <label>رقم الجوال</label><input class="f" id="cPhone" type="tel" autocomplete="tel">
+      <label>العنوان</label><textarea class="f" id="cAddr" rows="2"></textarea>
+      <label>ملاحظات (اختياري)</label><textarea class="f" id="cNotes" rows="2"></textarea>
+      <div class="err" id="cErr"></div>
+      <button class="btn" id="submitBtn" style="width:100%;margin-top:8px">تأكيد الطلب</button>
+    </div>`;
+  $('#cartOv').classList.add('show');
+}
+
+async function submitOrder() {
+  const err = $('#cErr');
+  err.textContent = '';
+  const customer = {
+    name: $('#cName').value, phone: $('#cPhone').value,
+    address: $('#cAddr').value, notes: $('#cNotes').value,
+  };
+  const btn = $('#submitBtn');
+  btn.disabled = true;
+  try {
+    const { order } = await api('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer, items: cart }),
+    });
+    cart = [];
+    saveCart();
+    $('#cartSheet').innerHTML = `
+      <div class="ok">
+        <p>تم استلام طلبك بنجاح</p>
+        <b>رقم الطلب: ${esc(order.number)}</b>
+        <p>الإجمالي: ${money(order.total)}</p>
+        <button class="btn" data-close="cartOv">متابعة التسوق</button>
+      </div>`;
+    loadProducts();
+  } catch (e) {
+    err.textContent = e.message;
+    btn.disabled = false;
+  }
+}
+
+// ---- الأحداث ----
+$('#grid').addEventListener('click', (e) => {
+  const card = e.target.closest('.card');
+  if (card) openProduct(card.dataset.id);
+});
+$('#chips').addEventListener('click', (e) => {
+  const c = e.target.closest('.chip');
+  if (!c) return;
+  category = c.dataset.c;
+  loadProducts();
+});
+let searchTimer;
+$('#q').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadProducts, 250);
+});
+$('#cartBtn').addEventListener('click', openCart);
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.dataset.close) $('#' + t.dataset.close).classList.remove('show');
+  if (t.id === 'addBtn') addToCart(t.dataset.id);
+  if (t.id === 'checkoutBtn') { $('#checkoutForm').style.display = 'block'; t.style.display = 'none'; }
+  if (t.id === 'submitBtn') submitOrder();
+  if (t.dataset.act) {
+    const item = cart.find((i) => i.id === t.dataset.id);
+    if (item) {
+      item.qty += t.dataset.act === 'inc' ? 1 : -1;
+      if (item.qty < 1) cart = cart.filter((i) => i !== item);
+      saveCart();
+      openCart();
+    }
+  }
+  if (t.classList.contains('overlay')) t.classList.remove('show');
+});
+
+renderCount();
+loadProducts().catch((e) => console.error(e));
+</script>
+</body>
+</html>

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة الأدمن</title>
+<style>
+:root{--main:#6e263a;--bg:#faf6f0;--text:#2a1012;--muted:#7a6a6d;--line:#eadfd6}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--main);color:#fff1e2;padding:12px 16px;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;margin:0;flex:1}
+header a{color:#fff1e2}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{padding:8px 16px;border:1px solid var(--main);background:#fff;color:var(--main);border-radius:10px;cursor:pointer;font:inherit}
+.tab.on{background:var(--main);color:#fff}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 12px;font-size:17px}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input.f,textarea.f,select.f{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.btn{background:var(--main);color:#fff;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--main);border:1px solid var(--main)}
+.btn.danger{background:#b00020}
+.btn.sm{padding:5px 10px;font-size:13px}
+.err{color:#b00020;font-size:14px;min-height:18px;margin-top:8px}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{padding:9px;border-bottom:1px solid var(--line);text-align:right;font-size:14px;vertical-align:middle}
+th{color:var(--muted);font-weight:600}
+.thumb{width:44px;height:44px;object-fit:cover;border-radius:8px;background:#f1e8df;display:block}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#f1e8df}
+.pill.off{background:#eee;color:#888}
+.preview{width:120px;height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--line);margin-top:8px;display:none}
+.scroll{overflow-x:auto}
+.hidden{display:none !important}
+.login{max-width:360px;margin:80px auto}
+.items{font-size:13px;color:var(--muted);line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+  <h1>لوحة الأدمن</h1>
+  <a href="/" target="_blank">فتح المتجر</a>
+  <button class="btn ghost sm" id="logoutBtn" style="background:#fff1e2;border:0" hidden>خروج</button>
+</header>
+
+<!-- تسجيل الدخول -->
+<div class="wrap login" id="loginView">
+  <div class="card">
+    <h2>تسجيل دخول الأدمن</h2>
+    <label>كلمة المرور</label>
+    <input class="f" id="pw" type="password" autocomplete="current-password">
+    <div style="margin-top:12px"><button class="btn" id="loginBtn" style="width:100%">دخول</button></div>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<!-- المحتوى -->
+<div class="wrap hidden" id="appView">
+  <div class="tabs">
+    <button class="tab on" data-tab="products">الأصناف</button>
+    <button class="tab" data-tab="orders">الطلبات</button>
+  </div>
+
+  <!-- الأصناف -->
+  <section id="tab-products">
+    <div class="card">
+      <h2 id="formTitle">إضافة صنف جديد</h2>
+      <input type="hidden" id="pId">
+      <div class="grid2">
+        <div>
+          <label>اسم الصنف *</label>
+          <input class="f" id="pName">
+        </div>
+        <div>
+          <label>السعر *</label>
+          <input class="f" id="pPrice" type="number" min="0" step="0.01">
+        </div>
+        <div>
+          <label>التصنيف</label>
+          <input class="f" id="pCat" list="catList">
+          <datalist id="catList"></datalist>
+        </div>
+        <div>
+          <label>المخزون (اتركه فارغاً = غير محدود)</label>
+          <input class="f" id="pStock" type="number" min="0" step="1">
+        </div>
+      </div>
+      <label>الوصف</label>
+      <textarea class="f" id="pDesc" rows="3"></textarea>
+      <label>صورة المنتج (png، jpeg، webp، gif — حتى 4MB)</label>
+      <input class="f" id="pImg" type="file" accept="image/*">
+      <img class="preview" id="pPreview" alt="">
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px">
+        <input type="checkbox" id="pActive" checked> معروض في المتجر
+      </label>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn" id="saveBtn">حفظ الصنف</button>
+        <button class="btn ghost" id="resetBtn">مسح النموذج</button>
+      </div>
+      <div class="err" id="pErr"></div>
+    </div>
+
+    <div class="card scroll">
+      <h2>الأصناف</h2>
+      <table>
+        <thead><tr><th></th><th>الاسم</th><th>التصنيف</th><th>السعر</th><th>المخزون</th><th>الحالة</th><th></th></tr></thead>
+        <tbody id="prodRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- الطلبات -->
+  <section id="tab-orders" class="hidden">
+    <div class="card scroll">
+      <h2>الطلبات</h2>
+      <table>
+        <thead><tr><th>رقم</th><th>التاريخ</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+        <tbody id="orderRows"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let TOKEN = sessionStorage.getItem('adminToken') || '';
+let CURRENCY = 'ريال';
+let PRODUCTS = [];
+let pendingImage = null; // data URL للصورة الجديدة
+const STATUS = { new: 'جديد', preparing: 'قيد التجهيز', shipped: 'تم الشحن', done: 'مكتمل', cancelled: 'ملغي' };
+
+async function api(path, opts = {}) {
+  opts.headers = { 'Content-Type': 'application/json', ...(opts.headers || {}), ...(TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}) };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== '/api/admin/login') { logout(); throw new Error('انتهت الجلسة، سجّل الدخول مجدداً'); }
+  if (!r.ok) throw new Error(data.error || 'حدث خطأ');
+  return data;
+}
+
+function showApp(on) {
+  $('#loginView').classList.toggle('hidden', on);
+  $('#appView').classList.toggle('hidden', !on);
+  $('#logoutBtn').hidden = !on;
+  if (on) { loadProducts(); loadOrders(); }
+}
+
+async function login() {
+  $('#loginErr').textContent = '';
+  try {
+    const { token } = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password: $('#pw').value }) });
+    TOKEN = token;
+    sessionStorage.setItem('adminToken', token);
+    $('#pw').value = '';
+    showApp(true);
+  } catch (e) { $('#loginErr').textContent = e.message; }
+}
+
+function logout() {
+  api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+  TOKEN = '';
+  sessionStorage.removeItem('adminToken');
+  showApp(false);
+}
+
+// ---- الأصناف ----
+async function loadProducts() {
+  const data = await api('/api/admin/products');
+  PRODUCTS = data.products;
+  CURRENCY = data.currency || CURRENCY;
+  const cats = [...new Set(PRODUCTS.map((p) => p.category).filter(Boolean))];
+  $('#catList').innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join('');
+  $('#prodRows').innerHTML = PRODUCTS.map((p) => `
+    <tr>
+      <td>${p.image ? `<img class="thumb" src="${esc(p.image)}" alt="">` : ''}</td>
+      <td>${esc(p.name)}</td>
+      <td>${esc(p.category)}</td>
+      <td>${Number(p.price).toLocaleString('ar-SA')}</td>
+      <td>${p.stock === null ? '∞' : p.stock}</td>
+      <td><span class="pill ${p.active ? '' : 'off'}">${p.active ? 'معروض' : 'مخفي'}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn ghost sm" data-edit="${esc(p.id)}">تعديل</button>
+        <button class="btn danger sm" data-del="${esc(p.id)}">حذف</button>
+      </td>
+    </tr>`).join('') || `<tr><td colspan="7" style="text-align:center;color:#7a6a6d">لا توجد أصناف بعد</td></tr>`;
+}
+
+function resetForm() {
+  ['pId', 'pName', 'pPrice', 'pCat', 'pStock', 'pDesc'].forEach((id) => $('#' + id).value = '');
+  $('#pImg').value = '';
+  $('#pActive').checked = true;
+  $('#formTitle').textContent = 'إضافة صنف جديد';
+  pendingImage = null;
+  $('#pPreview').src = ''; $('#pPreview').style.display = 'none';
+  $('#pErr').textContent = '';
+}
+
+function fillForm(p) {
+  $('#pId').value = p.id;
+  $('#pName').value = p.name;
+  $('#pPrice').value = p.price;
+  $('#pCat').value = p.category || '';
+  $('#pStock').value = p.stock ?? '';
+  $('#pDesc').value = p.description || '';
+  $('#pActive').checked = !!p.active;
+  $('#formTitle').textContent = 'تعديل: ' + p.name;
+  pendingImage = null;
+  $('#pImg').value = '';
+  if (p.image) { $('#pPreview').src = p.image; $('#pPreview').style.display = 'block'; }
+  else { $('#pPreview').style.display = 'none'; }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('تعذّر قراءة الملف'));
+    reader.onload = () => {
+      img.onload = () => {
+        // تصغير الصورة لتقليل الحجم (أقصى بُعد 1200px)
+        const max = 1200;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.88));
+      };
+      img.onerror = () => reject(new Error('الملف ليس صورة صالحة'));
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+$('#pImg').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    pendingImage = await readFileAsDataUrl(file);
+    $('#pPreview').src = pendingImage;
+    $('#pPreview').style.display = 'block';
+  } catch (err) { $('#pErr').textContent = err.message; }
+});
+
+$('#saveBtn').addEventListener('click', async () => {
+  const err = $('#pErr');
+  err.textContent = '';
+  const id = $('#pId').value;
+  const payload = {
+    name: $('#pName').value.trim(),
+    price: $('#pPrice').value,
+    category: $('#pCat').value.trim(),
+    stock: $('#pStock').value === '' ? null : $('#pStock').value,
+    description: $('#pDesc').value,
+    active: $('#pActive').checked,
+  };
+  if (!payload.name) return err.textContent = 'اسم الصنف مطلوب';
+  if (payload.price === '') return err.textContent = 'السعر مطلوب';
+  $('#saveBtn').disabled = true;
+  try {
+    if (pendingImage) {
+      const up = await api('/api/admin/upload', { method: 'POST', body: JSON.stringify({ data: pendingImage }) });
+      payload.image = up.url;
+    }
+    if (id) await api('/api/admin/products/' + id, { method: 'PUT', body: JSON.stringify(payload) });
+    else await api('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) });
+    resetForm();
+    await loadProducts();
+  } catch (e) { err.textContent = e.message; }
+  finally { $('#saveBtn').disabled = false; }
+});
+
+$('#resetBtn').addEventListener('click', resetForm);
+
+$('#prodRows').addEventListener('click', async (e) => {
+  const edit = e.target.dataset.edit;
+  const del = e.target.dataset.del;
+  if (edit) fillForm(PRODUCTS.find((p) => p.id === edit));
+  if (del) {
+    const p = PRODUCTS.find((x) => x.id === del);
+    if (!confirm(`حذف "${p.name}"؟`)) return;
+    try { await api('/api/admin/products/' + del, { method: 'DELETE' }); await loadProducts(); }
+    catch (err) { alert(err.message); }
+  }
+});
+
+// ---- الطلبات ----
+async function loadOrders() {
+  const { orders } = await api('/api/admin/orders');
+  $('#orderRows').innerHTML = orders.map((o) => `
+    <tr>
+      <td>${esc(o.number)}</td>
+      <td>${new Date(o.createdAt).toLocaleString('ar-SA')}</td>
+      <td>${esc(o.customer.name)}<br><small>${esc(o.customer.phone)}</small><br><small>${esc(o.customer.address)}</small>${o.customer.notes ? `<br><small>ملاحظات: ${esc(o.customer.notes)}</small>` : ''}</td>
+      <td class="items">${o.items.map((i) => `${esc(i.name)} × ${i.qty}`).join('<br>')}</td>
+      <td>${Number(o.total).toLocaleString('ar-SA')} ${esc(CURRENCY)}</td>
+      <td>
+        <select class="f" data-status="${esc(o.id)}">
+          ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === o.status ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+      </td>
+    </tr>`).join('') || `<tr><td colspan="6" style="text-align:center;color:#7a6a6d">لا توجد طلبات بعد</td></tr>`;
+}
+
+$('#orderRows').addEventListener('change', async (e) => {
+  const id = e.target.dataset.status;
+  if (!id) return;
+  try {
+    await api('/api/admin/orders/' + id, { method: 'PATCH', body: JSON.stringify({ status: e.target.value }) });
+    loadOrders();
+    loadProducts(); // الإلغاء يُعيد المخزون
+  } catch (err) { alert(err.message); }
+});
+
+// ---- التبويبات ----
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+  $('#tab-products').classList.toggle('hidden', t.dataset.tab !== 'products');
+  $('#tab-orders').classList.toggle('hidden', t.dataset.tab !== 'orders');
+  if (t.dataset.tab === 'orders') loadOrders();
+}));
+
+$('#loginBtn').addEventListener('click', login);
+$('#pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+$('#logoutBtn').addEventListener('click', logout);
+
+// جلسة محفوظة؟
+if (TOKEN) {
+  api('/api/admin/products').then(() => showApp(true)).catch(() => showApp(false));
+}
+</script>
+</body>
+</html>
