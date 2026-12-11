@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: mazaya-store
+    runtime: node
+    plan: starter            # القرص الدائم يتطلب خطة مدفوعة
+    rootDir: shop
+    buildCommand: echo "no build step"
+    startCommand: node server.js
+    healthCheckPath: /api/products
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false          # تُدخلها في لوحة Render، ولا تُحفظ في الملف
+      - key: DATA_DIR
+        value: /var/data
+      - key: CURRENCY
+        value: ريال
+      - key: BANK_NAME
+        sync: false
+      - key: BANK_ACCOUNT_NAME
+        sync: false
+      - key: IBAN
+        sync: false
+      - key: MOYASAR_SECRET_KEY
+        sync: false
+      - key: PUBLIC_URL
+        sync: false          # مثل https://mazaya-store.onrender.com
+    disk:
+      name: store-data
+      mountPath: /var/data
+      sizeGB: 1
